@@ -43,20 +43,29 @@ class InnergridDevice:
     sw_version: str | None = None
 
     def device_info(self, prefix: str) -> DeviceInfo:
-        """Return the device info; identifiers include the topic prefix."""
-        info = DeviceInfo(identifiers={(DOMAIN, f"{prefix}_{self.identifier}")})
-        if self.name is not None:
-            info["name"] = self.name
+        """Return the device info; identifiers include the topic prefix.
+
+        Only the fields that have a value are passed: a field that is not
+        given leaves the device's value as it is. Setting fields after
+        creating the device info is deprecated since it became a dataclass.
+        """
+        fields: dict[str, Any] = {
+            "name": self.name,
+            "manufacturer": self.manufacturer,
+            "model": self.model,
+            "sw_version": self.sw_version,
+        }
         if self.translation_key is not None:
-            info["translation_key"] = self.translation_key
-            info["translation_placeholders"] = dict(self.translation_placeholders or {})
-        if self.manufacturer is not None:
-            info["manufacturer"] = self.manufacturer
-        if self.model is not None:
-            info["model"] = self.model
-        if self.sw_version is not None:
-            info["sw_version"] = self.sw_version
-        return info
+            fields["translation_key"] = self.translation_key
+            fields["translation_placeholders"] = dict(
+                self.translation_placeholders or {}
+            )
+        # Any: before Home Assistant 2026.12 the device info is a TypedDict,
+        # which mypy does not let take a dict of fields.
+        given: Any = {key: value for key, value in fields.items() if value is not None}
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{prefix}_{self.identifier}")}, **given
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
