@@ -186,10 +186,22 @@ class InnergridEntity(Entity):
         self.entity_description = target.description
         self._attr_unique_id = unique_id(hub, target)
         self._attr_device_info = target.device.device_info(hub.prefix)
+        self._on_removed: list[Callable[[], None]] = []
+
+    @callback
+    def async_on_removed(self, func: Callable[[], None]) -> None:
+        """Call a function when the entity is removed after it was added.
+
+        Unlike async_on_remove, the function is not called when Home Assistant
+        does not add the entity, for example because it is disabled.
+        """
+        self._on_removed.append(func)
 
     async def async_added_to_hass(self) -> None:
         """Update the state when new data arrives."""
         await super().async_added_to_hass()
+        for func in self._on_removed:
+            self.async_on_remove(func)
         self.async_on_remove(
             self.hub.async_add_listener(self.data_key, self._handle_update)
         )
@@ -223,7 +235,7 @@ def unique_id(hub: InnergridHub, target: EntityTarget) -> str:
 def setup_discovery(
     hub: InnergridHub,
     targets_fn: Callable[[InnergridHub, str], list[EntityTarget]],
-    create_fn: Callable[[EntityTarget], Entity],
+    create_fn: Callable[[EntityTarget], InnergridEntity],
     add_entities: Callable[[list[Entity]], None],
 ) -> Callable[[], None]:
     """Add entities for new data as it arrives.
@@ -246,14 +258,16 @@ def setup_discovery(
 
     @callback
     def discover(key: str) -> None:
-        new = []
+        new: list[Entity] = []
         for target in targets_fn(hub, key):
             if (uid := unique_id(hub, target)) not in added:
                 added.add(uid)
                 by_key.setdefault(key, set()).add(uid)
                 entity = create_fn(target)
-                # A deleted device comes back with its next message.
-                entity.async_on_remove(functools.partial(added.discard, uid))
+                # A deleted device comes back with its next message. A disabled
+                # entity is not added, and stays known: creating it for every
+                # message would keep Home Assistant busy.
+                entity.async_on_removed(functools.partial(added.discard, uid))
                 new.append(entity)
         if new:
             add_entities(new)

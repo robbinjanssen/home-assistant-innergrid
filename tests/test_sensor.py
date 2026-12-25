@@ -4,12 +4,15 @@ import json
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from custom_components.innergrid import sensor
 
 from . import load_fixture
 from .conftest import (
@@ -99,6 +102,20 @@ async def test_meter_phases(hass: HomeAssistant) -> None:
     assert entry is not None
     assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert entry.translation_key == "active_power_phase"
+
+
+async def test_disabled_sensors_not_created_again(hass: HomeAssistant) -> None:
+    """Test that the next message does not create the disabled sensors again."""
+    await send_site(hass)
+    await send(hass, "mysite/electricitymeters/37373", "meter_three_phase.json")
+    with patch.object(
+        sensor.InnergridSensor,
+        "__init__",
+        autospec=True,
+        wraps=sensor.InnergridSensor.__init__,
+    ) as init:
+        await send(hass, "mysite/electricitymeters/37373", "meter_three_phase.json")
+    assert init.call_count == 0
 
 
 async def test_circuit_on_meter_device(hass: HomeAssistant) -> None:
