@@ -116,4 +116,4 @@ work on a branch.
 - Release Drafter derives the next version from the labels. Bump `version` in
   `manifest.json` and `pyproject.toml` to match before a release.
 - Renovate keeps dependencies up to date and automerges minor and patch
-  updates.
+  updates, and major updates of the development tools.
